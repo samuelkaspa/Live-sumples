@@ -1,13 +1,15 @@
 <!doctype html><meta charset="utf-8">
 <style>
 body{margin:0;background:transparent;font-family:sans-serif;overflow:hidden}
-#follow{position:fixed;top:140px;left:50%;transform:translate(-50%,-250%);
-background:linear-gradient(90deg,#ff0050,#00f2ea);color:#fff;padding:16px 28px;
-border-radius:40px;font-size:28px;width:max-content;max-width:80vw;text-align:center;font-weight:bold;
-transition:transform .6s cubic-bezier(.2,1.6,.4,1)}
-#follow.show{transform:translate(-50%,0)}
+#follow{position:fixed;top:140px;left:50%;display:flex;align-items:center;gap:14px;
+width:max-content;max-width:85vw;box-sizing:border-box;padding:12px 24px 12px 12px;
+background:linear-gradient(90deg,#ff0050,#00f2ea);color:#fff;border-radius:50px;
+font-size:22px;font-weight:bold;
+opacity:0;visibility:hidden;transform:translate(-50%,-30px);transition:.5s}
+#follow.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+#foto{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none}
 </style>
-<div id="follow"></div>
+<div id="follow"><img id="foto" alt="" referrerpolicy="no-referrer"><span id="texto"></span></div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const s = io(); // quem fala é o server.js, pelo Termux
@@ -18,13 +20,17 @@ const fq = []; let mostrando = false;
 function mostrar() {
   if (mostrando || !fq.length) return;
   mostrando = true;
-  follow.textContent = fq.shift();
+  const a = fq.shift();
+  texto.textContent = a.msg;
+  foto.hidden = !a.foto;
+  if (a.foto) foto.src = a.foto;
   follow.classList.add('show');
   setTimeout(() => {
     follow.classList.remove('show');
     setTimeout(() => { mostrando = false; mostrar(); }, 700);
   }, 4000);
 }
-s.on('follow', d => { fq.push(`❤️ ${d.nome} começou a te seguir!`); mostrar(); });
-s.on('gift', d => { fq.push(`🎁 ${d.nome} enviou ${d.presente} x${d.qtd}`); mostrar(); });
+foto.onerror = () => { foto.hidden = true; };
+s.on('follow', d => { fq.push({ foto: d.foto, msg: `❤️ ${d.nome} começou a te seguir!` }); mostrar(); });
+s.on('gift', d => { fq.push({ foto: d.foto, msg: `🎁 ${d.nome} enviou ${d.presente} x${d.qtd}` }); mostrar(); });
 </script>
