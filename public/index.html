@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8">
 <style>
 body{margin:0;background:transparent;font-family:sans-serif;overflow:hidden}
-#follow{position:fixed;top:30px;left:50%;transform:translate(-50%,-250%);
+#follow{position:fixed;top:140px;left:50%;transform:translate(-50%,-250%);
 background:linear-gradient(90deg,#ff0050,#00f2ea);color:#fff;padding:16px 28px;
 border-radius:40px;font-size:28px;width:max-content;max-width:80vw;text-align:center;font-weight:bold;
 transition:transform .6s cubic-bezier(.2,1.6,.4,1)}
@@ -11,6 +11,7 @@ transition:transform .6s cubic-bezier(.2,1.6,.4,1)}
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const s = io(); // quem fala é o server.js, pelo Termux
+s.io.on('reconnect', () => location.reload()); // pega a página nova sozinho
 
 // Seguidores e presentes: animação um por vez
 const fq = []; let mostrando = false;
