@@ -19,7 +19,7 @@ const MAX = 3, fila = []; let falando = false;
 function falar() {
   if (falando || !fila.length) return;
   falando = true;
-  execFile('termux-tts-speak', ['-l', 'pt-BR', fila.shift()], { timeout: 20000 }, err => {
+  execFile('termux-tts-speak', ['-l', 'pt-BR', '-r', '1.6', fila.shift()], { timeout: 20000 }, err => {
     if (err) console.log('🔇 Erro na voz:', err.message);
     falando = false; falar();
   });
@@ -45,14 +45,37 @@ function conectar() {
     const nome = nomeDe(d);
     console.log('➕ Novo seguidor:', nome);
     io.emit('follow', { nome, foto: d.profilePictureUrl });
-    enfileirar(nome + ' começou a te seguir');
+    enfileirar('Novo seguidor');
   });
   live.on('chat', d => {
     const nome = nomeDe(d), msg = d.comment || d.content || '';
     if (!msg) return;
     console.log('💬', nome + ':', msg);
     io.emit('chat', { nome, msg });
-    enfileirar(nome + ' disse: ' + msg);
+    enfileirar(msg);
+  });
+  // Guarda o nome do presente antes que a biblioteca o descarte
+  const nomesPresentes = {}, combos = {};
+  const processar = live.processProtoMessageFetchResult?.bind(live);
+  if (processar) live.processProtoMessageFetchResult = r => {
+    for (const m of r.messages) {
+      const g = m.method === 'WebcastGiftMessage' && m.decodedData?.data;
+      if (g && g.gift?.name) nomesPresentes[g.giftId] = g.gift.name;
+    }
+    return processar(r);
+  };
+  // Presentes em sequência: espera parar e mostra uma vez só com o total
+  live.on('gift', d => {
+    const chave = nomeDe(d) + ':' + d.giftId;
+    clearTimeout(combos[chave]?.timer);
+    const qtd = Math.max(d.repeatCount || 1, combos[chave]?.qtd || 1);
+    const enviar = () => {
+      delete combos[chave];
+      const presente = nomesPresentes[d.giftId] || d.giftName || 'um presente';
+      console.log('🎁', nomeDe(d), presente, 'x' + qtd);
+      io.emit('gift', { nome: nomeDe(d), presente, qtd });
+    };
+    combos[chave] = { qtd, timer: setTimeout(enviar, d.repeatEnd ? 0 : 3000) };
   });
   live.on('disconnected', () => setTimeout(conectar, 15000));
 }
