@@ -1,0 +1,98 @@
+<!doctype html><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:transparent;font-family:'Segoe UI',Arial,sans-serif;overflow:hidden}
+#card{position:fixed;top:24px;left:50%;display:flex;align-items:center;gap:16px;
+padding:12px 30px 12px 12px;border-radius:70px;color:#fff;
+background:linear-gradient(135deg,#ff0050,#7800ff 55%,#00c8c8);
+box-shadow:0 0 30px rgba(255,0,80,.6),0 8px 30px rgba(0,0,0,.4);
+transform:translate(-50%,-250%) scale(.6);opacity:0;
+transition:transform .8s cubic-bezier(.2,1.7,.4,1),opacity .4s}
+#card.show{transform:translate(-50%,0) scale(1);opacity:1;
+animation:glow 1.2s ease-in-out infinite alternate}
+@keyframes glow{to{box-shadow:0 0 60px rgba(0,242,234,.9),0 8px 30px rgba(0,0,0,.4)}}
+#foto{width:68px;height:68px;border-radius:50%;border:3px solid #fff;
+object-fit:cover;background:#fff4}
+#tit{font-size:13px;letter-spacing:3px;text-transform:uppercase;opacity:.9}
+#nome{font-size:30px;font-weight:800;max-width:420px;white-space:nowrap;
+overflow:hidden;text-overflow:ellipsis}
+.h{position:fixed;top:70px;font-size:28px;pointer-events:none;
+animation:cai 2.2s ease-out forwards}
+@keyframes cai{to{transform:translateY(220px) rotate(40deg);opacity:0}}
+#btn{position:fixed;bottom:10px;left:10px;padding:12px;font-size:16px;display:none}
+</style>
+
+<button id="btn">🔊 Ativar som e voz</button>
+<div id="card">
+  <img id="foto" src="">
+  <div><div id="tit">Novo seguidor</div><div id="nome"></div></div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const s = io();
+const ac = new (window.AudioContext || window.webkitAudioContext)();
+if (ac.state === 'suspended') btn.style.display = 'block';
+btn.onclick = () => { ac.resume(); btn.remove(); ler(); };
+
+function ding() {
+  [659, 784, 1047].forEach((f, i) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    const t = ac.currentTime + i * 0.12;
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.25, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.5);
+  });
+}
+
+function coracoes() {
+  for (let i = 0; i < 16; i++) {
+    const h = document.createElement('div');
+    h.className = 'h';
+    h.textContent = ['❤️', '💖', '✨', '💜'][i % 4];
+    h.style.left = (30 + Math.random() * 40) + 'vw';
+    h.style.animationDelay = (Math.random() * 0.6) + 's';
+    document.body.appendChild(h);
+    setTimeout(() => h.remove(), 3000);
+  }
+}
+
+const fq = []; let mostrando = false;
+function mostrar() {
+  if (mostrando || !fq.length) return;
+  mostrando = true;
+  const d = fq.shift();
+  nome.textContent = d.nome;
+  foto.src = d.foto || '';
+  card.classList.add('show');
+  ding(); coracoes();
+  setTimeout(() => {
+    card.classList.remove('show');
+    setTimeout(() => { mostrando = false; mostrar(); }, 900);
+  }, 4500);
+}
+s.on('follow', d => { fq.push(d); mostrar(); });
+
+// Voz do chat: fila de no máximo 3, a 4ª é ignorada
+const MAX = 3, fila = []; let falando = false;
+function ler() {
+  if (falando || !fila.length) return;
+  falando = true;
+  const u = new SpeechSynthesisUtterance(fila.shift());
+  u.lang = 'pt-BR';
+  u.onend = u.onerror = () => { falando = false; ler(); };
+  speechSynthesis.speak(u);
+}
+s.on('chat', d => {
+  if (fila.length >= MAX) return;
+  fila.push(d.nome + ' disse: ' + d.msg);
+  ler();
+});
+
+// Teste sem live: http://localhost:3000/?teste
+if (location.search.includes('teste')) {
+  setTimeout(() => { fq.push({ nome: 'Seguidor Teste' }); mostrar(); }, 1500);
+}
+       </script>
