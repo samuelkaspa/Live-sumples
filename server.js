@@ -14,12 +14,16 @@ const server = http.createServer(app);
 const io = new Server(server);
 app.use(express.static('public'));
 
-// Voz em segundo plano: fila de no máximo 3, a 4ª é ignorada
-const MAX = 3, fila = []; let falando = false;
+// Voz em segundo plano: avisos (lentos) passam na frente do chat (rápido)
+const VEL_CHAT = '1.6', VEL_AVISO = '0.7'; // mude aqui a velocidade
+const MAX = 3, fila = [], avisos = []; let falando = false;
 function falar() {
-  if (falando || !fila.length) return;
+  if (falando) return;
+  const vel = avisos.length ? VEL_AVISO : VEL_CHAT;
+  const texto = avisos.length ? avisos.shift() : fila.shift();
+  if (!texto) return;
   falando = true;
-  execFile('termux-tts-speak', ['-l', 'pt-BR', '-r', '1.6', fila.shift()], { timeout: 20000 }, err => {
+  execFile('termux-tts-speak', ['-l', 'pt-BR', '-r', vel, texto], { timeout: 30000 }, err => {
     if (err) console.log('🔇 Erro na voz:', err.message);
     falando = false; falar();
   });
@@ -29,6 +33,13 @@ function enfileirar(texto) {
   fila.push(texto.slice(0, 150));
   falar();
 }
+function anunciar(texto) {
+  avisos.push(texto.slice(0, 150));
+  falar();
+}
+// Fotos de perfil, guardadas antes que a biblioteca as descarte
+const fotos = {};
+const fotoDe = d => fotos[d.uniqueId] || d.profilePictureUrl || '';
 // O formato dos dados muda entre versões da biblioteca
 const nomeDe = d => d.nickname || d.user?.nickname || d.uniqueId ||
   d.user?.uniqueId || d.user?.displayId || 'Alguém';
@@ -56,8 +67,8 @@ function conectar() {
   live.on('follow', d => {
     const nome = nomeDe(d);
     console.log('➕ Novo seguidor:', nome);
-    io.emit('follow', { nome, foto: d.profilePictureUrl });
-    enfileirar('Novo seguidor');
+    io.emit('follow', { nome, foto: fotoDe(d) });
+    anunciar(nome + ' começou a te seguir');
   });
   live.on('chat', d => {
     if (repetido(d)) return;
@@ -72,6 +83,10 @@ function conectar() {
   const processar = live.processProtoMessageFetchResult?.bind(live);
   if (processar) live.processProtoMessageFetchResult = r => {
     for (const m of r.messages) {
+      const u = m.decodedData?.data?.user;
+      const img = u && (u.avatarThumb || u.avatarMedium || u.avatarLarge);
+      const url = img?.urlList?.[0] || img?.url?.[0];
+      if (url) fotos[u.displayId] = url;
       const g = m.method === 'WebcastGiftMessage' && m.decodedData?.data;
       if (g && g.gift?.name) nomesPresentes[g.giftId] = g.gift.name;
     }
@@ -93,7 +108,8 @@ function conectar() {
       if (!d.repeatEnd) jaMostrados[chave] = qtd;
       const presente = nomesPresentes[d.giftId] || d.giftName || 'um presente';
       console.log('🎁', nomeDe(d), presente, 'x' + qtd);
-      io.emit('gift', { nome: nomeDe(d), presente, qtd });
+      io.emit('gift', { nome: nomeDe(d), presente, qtd, foto: fotoDe(d) });
+      anunciar(nomeDe(d) + ' enviou ' + qtd + ' ' + presente);
     };
     combos[chave] = { qtd, timer: setTimeout(enviar, d.repeatEnd ? 0 : 3000) };
   });
