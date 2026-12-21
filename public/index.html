@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8">
+<style>
+body{margin:0;background:transparent;font-family:sans-serif;overflow:hidden}
+#follow{position:fixed;top:30px;left:50%;transform:translate(-50%,-250%);
+background:linear-gradient(90deg,#ff0050,#00f2ea);color:#fff;padding:16px 28px;
+border-radius:40px;font-size:28px;font-weight:bold;
+transition:transform .6s cubic-bezier(.2,1.6,.4,1)}
+#follow.show{transform:translate(-50%,0)}
+#btn{position:fixed;bottom:10px;left:10px;padding:10px}
+</style>
+<button id="btn">🔊 Ativar voz</button>
+<div id="follow"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const s = io(); let voz = false;
+btn.onclick = () => { voz = true; btn.remove(); ler(); };
+
+// Voz: fila de no máximo 3, a 4ª é descartada
+const MAX = 3, fila = []; let falando = false;
+function ler() {
+  if (falando || !fila.length || !voz) return;
+  falando = true;
+  const u = new SpeechSynthesisUtterance(fila.shift());
+  u.lang = 'pt-BR';
+  u.onend = u.onerror = () => { falando = false; ler(); };
+  speechSynthesis.speak(u);
+}
+s.on('chat', d => {
+    if (location.search.includes('semvoz') || fila.length >= MAX) return;
+  fila.push(`${d.nome} disse: ${d.msg}`);
+  ler();
+});
+
+// Seguidores: animação um por vez
+const fq = []; let mostrando = false;
+function mostrar() {
+  if (mostrando || !fq.length) return;
+  mostrando = true;
+  follow.textContent = '❤️ ' + fq.shift() + ' começou a te seguir!';
+  follow.classList.add('show');
+  setTimeout(() => {
+    follow.classList.remove('show');
+    setTimeout(() => { mostrando = false; mostrar(); }, 700);
+  }, 4000);
+}
+s.on('follow', d => { fq.push(d.nome); mostrar(); });
+</script>
