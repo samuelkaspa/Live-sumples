@@ -33,6 +33,18 @@ function enfileirar(texto) {
 const nomeDe = d => d.nickname || d.user?.nickname || d.uniqueId ||
   d.user?.uniqueId || d.user?.displayId || 'Alguém';
 
+// A biblioteca pode entregar o mesmo evento mais de uma vez
+const vistos = new Set();
+function repetido(d) {
+  if (!d.msgId) return false;
+  const id = d.msgId + ':' + (d.repeatCount || '') + ':' + !!d.repeatEnd;
+  if (vistos.has(id)) return true;
+  vistos.add(id);
+  if (vistos.size > 2000) vistos.delete(vistos.values().next().value);
+  return false;
+}
+const jaMostrados = {}; // sequências de presente que já foram para a tela
+
 function conectar() {
   const live = new WebcastPushConnection(user);
   live.connect()
@@ -48,6 +60,7 @@ function conectar() {
     enfileirar('Novo seguidor');
   });
   live.on('chat', d => {
+    if (repetido(d)) return;
     const nome = nomeDe(d), msg = d.comment || d.content || '';
     if (!msg) return;
     console.log('💬', nome + ':', msg);
@@ -66,11 +79,18 @@ function conectar() {
   };
   // Presentes em sequência: espera parar e mostra uma vez só com o total
   live.on('gift', d => {
-    const chave = nomeDe(d) + ':' + d.giftId;
+    if (repetido(d)) return;
+    const chave = nomeDe(d) + ':' + d.giftId + ':' + (d.groupId || '');
+    // Aviso de fim de sequência que chegou depois de já ter mostrado
+    if (d.repeatEnd && jaMostrados[chave] >= (d.repeatCount || 1)) {
+      delete jaMostrados[chave];
+      return;
+    }
     clearTimeout(combos[chave]?.timer);
     const qtd = Math.max(d.repeatCount || 1, combos[chave]?.qtd || 1);
     const enviar = () => {
       delete combos[chave];
+      if (!d.repeatEnd) jaMostrados[chave] = qtd;
       const presente = nomesPresentes[d.giftId] || d.giftName || 'um presente';
       console.log('🎁', nomeDe(d), presente, 'x' + qtd);
       io.emit('gift', { nome: nomeDe(d), presente, qtd });
