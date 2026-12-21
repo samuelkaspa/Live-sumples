@@ -1,4 +1,6 @@
-const { WebcastPushConnection } = require('tiktok-live-connector');
+// Versões novas da biblioteca movem a classe para /legacy
+const WebcastPushConnection = require('tiktok-live-connector').WebcastPushConnection ||
+  require('tiktok-live-connector/legacy').WebcastPushConnection;
 const { execFile } = require('child_process');
 const express = require('express');
 const http = require('http');
@@ -17,10 +19,19 @@ const MAX = 3, fila = []; let falando = false;
 function falar() {
   if (falando || !fila.length) return;
   falando = true;
-  execFile('termux-tts-speak', ['-l', 'pt-BR', fila.shift()], () => {
+  execFile('termux-tts-speak', ['-l', 'pt-BR', fila.shift()], { timeout: 20000 }, err => {
+    if (err) console.log('🔇 Erro na voz:', err.message);
     falando = false; falar();
   });
 }
+function enfileirar(texto) {
+  if (fila.length >= MAX) return;
+  fila.push(texto.slice(0, 150));
+  falar();
+}
+// O formato dos dados muda entre versões da biblioteca
+const nomeDe = d => d.nickname || d.user?.nickname || d.uniqueId ||
+  d.user?.uniqueId || d.user?.displayId || 'Alguém';
 
 function conectar() {
   const live = new WebcastPushConnection(user);
@@ -31,15 +42,17 @@ function conectar() {
       setTimeout(conectar, 15000);
     });
   live.on('follow', d => {
-    console.log('➕ Novo seguidor:', d.nickname);
-    io.emit('follow', { nome: d.nickname, foto: d.profilePictureUrl });
+    const nome = nomeDe(d);
+    console.log('➕ Novo seguidor:', nome);
+    io.emit('follow', { nome, foto: d.profilePictureUrl });
+    enfileirar(nome + ' começou a te seguir');
   });
   live.on('chat', d => {
-    console.log('💬', d.nickname + ':', d.comment);
-    io.emit('chat', { nome: d.nickname, msg: d.comment });
-    if (fila.length >= MAX) return;
-    fila.push((d.nickname + ' disse: ' + d.comment).slice(0, 150));
-    falar();
+    const nome = nomeDe(d), msg = d.comment || d.content || '';
+    if (!msg) return;
+    console.log('💬', nome + ':', msg);
+    io.emit('chat', { nome, msg });
+    enfileirar(nome + ' disse: ' + msg);
   });
   live.on('disconnected', () => setTimeout(conectar, 15000));
 }
