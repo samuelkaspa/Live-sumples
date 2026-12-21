@@ -3,7 +3,7 @@
 body{margin:0;background:transparent;font-family:sans-serif;overflow:hidden}
 #follow{position:fixed;top:30px;left:50%;transform:translate(-50%,-250%);
 background:linear-gradient(90deg,#ff0050,#00f2ea);color:#fff;padding:16px 28px;
-border-radius:40px;font-size:28px;font-weight:bold;
+border-radius:40px;font-size:28px;width:max-content;max-width:80vw;text-align:center;font-weight:bold;
 transition:transform .6s cubic-bezier(.2,1.6,.4,1)}
 #follow.show{transform:translate(-50%,0)}
 </style>
@@ -12,17 +12,18 @@ transition:transform .6s cubic-bezier(.2,1.6,.4,1)}
 <script>
 const s = io(); // quem fala é o server.js, pelo Termux
 
-// Seguidores: animação um por vez
+// Seguidores e presentes: animação um por vez
 const fq = []; let mostrando = false;
 function mostrar() {
   if (mostrando || !fq.length) return;
   mostrando = true;
-  follow.textContent = '❤️ ' + fq.shift() + ' começou a te seguir!';
+  follow.textContent = fq.shift();
   follow.classList.add('show');
   setTimeout(() => {
     follow.classList.remove('show');
     setTimeout(() => { mostrando = false; mostrar(); }, 700);
   }, 4000);
 }
-s.on('follow', d => { fq.push(d.nome); mostrar(); });
+s.on('follow', d => { fq.push(`❤️ ${d.nome} começou a te seguir!`); mostrar(); });
+s.on('gift', d => { fq.push(`🎁 ${d.nome} enviou ${d.presente} x${d.qtd}`); mostrar(); });
 </script>
